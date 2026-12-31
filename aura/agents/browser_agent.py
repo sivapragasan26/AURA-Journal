@@ -128,9 +128,29 @@ class BrowserAgent:
         errors_before = len(collector.console_errors)
         net_before = len(collector.network_failures)
         sig_before = self._state_signature(page)
+        tag_lower = (info.get("tag") or "").lower()
+        type_lower = (info.get("type") or "").lower()
+        form_populated = None
+        if action == "click" and tag_lower == "input" and type_lower == "reset":
+            try:
+                form_populated = bool(page.evaluate(
+                    "(sel) => { const el = document.querySelector(sel); const f = el && el.form; "
+                    "return f ? Array.from(f.querySelectorAll('input,textarea,select')).some(i => i !== el && !['button','submit','reset'].includes((i.type||'').toLowerCase()) && (i.value||'').trim().length > 0) : false; }",
+                    selector,
+                ))
+            except Exception:
+                form_populated = None
+
         entry = {
             "hypothesis": hypothesis, "action": action, "target": selector, "element_selector": selector,
             "element_id_chain": info.get("id_chain") or [], "target_text": info.get("text") or "",
+            "element_tag": tag_lower,
+            "element_type": type_lower,
+            "element_href": info.get("href"),
+            "element_role": (info.get("role") or "").lower(),
+            "aria_haspopup": info.get("aria_haspopup"),
+            "aria_expanded": info.get("aria_expanded"),
+            "form_populated": form_populated,
             "trigger": trigger, "status": "executed", "reason": "Safe interaction permitted under AURA Level-B Safety Policy.",
             "before_state": f"URL: {page.url}", "after_state": None, "timestamp": time.strftime("%H:%M:%S"),
         }

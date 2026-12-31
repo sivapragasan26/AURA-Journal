@@ -1,58 +1,64 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials.json
+
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 .venv/
-env/
 venv/
-ENV/
+env/
 
-# Environment variables
-.env
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 
-# Screenshots / Temp files
-*.png
-*.jpeg
-*.jpg
-temp_screenshots/
-reports/
+# Build and distribution
+dist/
+build/
+*.egg-info/
 
-# IDE & OS
+# IDE and operating system
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# Pytest / Coverage
-.pytest_cache/
-.coverage
-htmlcov/
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+.cache/
 
+# Local databases and runtime data
+*.sqlite
+*.sqlite3
+*.db
 
-# AURA local API pairing token
-.aura_api_token
-
-# AURA local API pairing token (second copy, written next to the server)
-pairing_token
-
-# Audit output: page URLs, titles, captured text and screenshots of pages that were scanned.
-# This is browsing history, not source. It stays on the machine that produced it.
+# Test and benchmark generated outputs
+playwright-report/
+test-results/
+coverage/
 runs/
 
-# Ad-hoc experiment scripts, not part of the product
-scratch/
-
-# Local agent/session state
-.claude/
-
-# This machine's .env.example holds real provider settings, including a live API key.
-# The committed template is .env.sample instead.
-.env.example
-
-# The hosted copy keeps its own virtualenv
-.venv/
-
-# Built extension packages (reproducible from source: python -m aura.tools.package_extension)
-dist/
+# Local configuration
+config.local.*
+settings.local.*
+# Broken virtual environment
+.venv.broken/

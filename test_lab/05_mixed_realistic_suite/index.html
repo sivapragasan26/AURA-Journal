@@ -11,9 +11,9 @@
         .hero { background: white; padding: 3rem 2rem; border-bottom: 1px solid #e1e8ed; text-align: center; }
         .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
         .card { background: white; padding: 1.5rem; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1.5rem; }
-        .btn-cancel-giant { background: #e74c3c; color: white; font-size: 20px; padding: 15px 30px; border: none; border-radius: 4px; cursor: pointer; }
-        .link-tiny-save { color: #95a5a6; font-size: 10px; text-decoration: underline; margin-left: 15px; }
-        .overflow-strip { width: 1600px; background: #3498db; color: white; padding: 10px; border-radius: 4px; }
+        .btn-cancel-giant { background: #c0392b; color: white; font-size: 20px; padding: 15px 30px; border: none; border-radius: 4px; cursor: pointer; }
+        .link-tiny-save { color: #595959; font-size: 10px; text-decoration: underline; margin-left: 15px; }
+        .overflow-strip { width: 1600px; background: #1f618d; color: white; padding: 10px; border-radius: 4px; }
     </style>
 </head>
 <body>
@@ -31,6 +31,7 @@
         </nav>
     </header>
 
+    <main>
     <div class="hero">
         <h1>Enterprise Cloud Collaboration Platform</h1>
         <p>Streamline team communication, file distribution, and live API deployment.</p>
@@ -45,7 +46,7 @@
     <div class="container">
         <!-- TEST E: Horizontal Overflow -->
         <div id="mixed-overflow" class="card" style="overflow-x: visible;">
-            <h3>Workspace Integration Banner</h3>
+            <h2>Workspace Integration Banner</h2>
             <div class="overflow-strip">
                 Real-Time Active Node Sync Status: All 32 global clusters operational with 99.99% SLA guarantee.
             </div>
@@ -53,27 +54,28 @@
 
         <!-- TEST C: Confusing Form Usability -->
         <div id="mixed-confusing-form" class="card">
-            <h3>API Token Management</h3>
+            <h2>API Token Management</h2>
             <form>
                 <div style="margin-bottom: 1rem;">
                     <input type="text" placeholder="Token Name / Value / Key" style="width: 80%; padding: 8px;">
                 </div>
                 <div style="display: flex; gap: 10px;">
                     <!-- Confusing form reset button styled as submit -->
-                    <input type="reset" value="Generate Token" style="background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">
-                    <input type="submit" value="Clear Fields" style="background: #7f8c8d; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">
+                    <input type="reset" value="Generate Token" style="background: #1e7e34; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">
+                    <input type="submit" value="Clear Fields" style="background: #5a6268; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">
                 </div>
             </form>
         </div>
 
         <!-- TEST F: Unresponsive Button -->
         <div class="card">
-            <h3>Automated Backup Execution</h3>
-            <button id="mixed-interaction-fail" style="background: #2980b9; color: white; border: none; padding: 12px 24px; border-radius: 4px; cursor: pointer;">
+            <h2>Automated Backup Execution</h2>
+            <button id="mixed-interaction-fail" style="background: #1f618d; color: white; border: none; padding: 12px 24px; border-radius: 4px; cursor: pointer;">
                 Trigger Immediate Full Backup
             </button>
         </div>
     </div>
+    </main>
 
     <script>
         // TEST F JS error

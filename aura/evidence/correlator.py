@@ -28,8 +28,15 @@ def normalize_target_selector(selector: str, target_identity: Optional[Dict[str,
     if id_match:
         return f"#{id_match.group(1)}"
 
-    # 4. Fallback: check for ID anywhere in selector path
+    # 4. Preserve distinct sibling leaf selectors (e.g. button:nth-of-type(1) vs button:nth-of-type(2))
+    # under a shared ancestor #id so distinct controls are never collapsed into one target.
     id_match_any = re.search(r'#([a-zA-Z0-9_\-]+)', clean_sel)
+    if re.search(r':nth-(?:of-type|child)\(\d+\)', last_sub):
+        if id_match_any:
+            return f"#{id_match_any.group(1)} > {last_sub}"
+        return last_sub
+
+    # 5. Fallback: check for ID anywhere in selector path
     if id_match_any:
         return f"#{id_match_any.group(1)}"
 
@@ -52,12 +59,22 @@ class EvidenceCorrelator:
         seen_keys: Dict[str, AURAFinding] = {}
         unique_findings: List[AURAFinding] = []
 
-        from aura.agent.analyzer_agent import normalize_rule_type
+        from aura.agent.analyzer_agent import CANONICAL_RULE_MAP, normalize_rule_type
 
         SEMANTIC_ACCESSIBILITY_RULES = {
             "image-alt", "image_alt", "button-name", "button_name", "color-contrast", "color_contrast",
-            "label", "landmark-one-main", "landmark_one_main", "bad_links", "missing_alt", "image_alt_missing", "unlabelled_button"
+            "label", "missing_label", "landmark-one-main", "landmark_one_main", "bad_links", "broken_links",
+            "missing_alt", "image_alt_missing", "unlabelled_button"
         }
+        KNOWN_CANONICAL_RULES = set(CANONICAL_RULE_MAP.values()) | SEMANTIC_ACCESSIBILITY_RULES
+
+        # Track network failure findings so browser-emitted "Failed to load resource: ..." console
+        # echoes for those HTTP failures are merged rather than counted as a second window defect,
+        # regardless of whether console findings precede network findings in the input list.
+        network_targets = [
+            f for f in findings
+            if normalize_rule_type(f.normalized_rule or f.raw_rule or f.title) == "application_network_failure"
+        ]
 
         for f in findings:
             raw_sel = ""
@@ -74,16 +91,75 @@ class EvidenceCorrelator:
             canonical_rule = normalize_rule_type(raw_rule)
             f.normalized_rule = canonical_rule
 
+            # Child-vs-container correlation: when resolved DOM evidence places a selector-less child
+            # target inside a container #id that already owns a finding for the same canonical rule,
+            # align canonical_target to that container #id so both merge cleanly.
+            if not canonical_tgt.startswith("#") and f.resolved_target and isinstance(f.resolved_target, dict):
+                elems = f.resolved_target.get("elements") or []
+                if elems and f.resolved_target.get("match_count") == len(elems):
+                    common_ids = None
+                    for el in elems:
+                        chain = [str(i).lower() for i in (el.get("id_chain") or [])]
+                        common_ids = set(chain) if common_ids is None else (common_ids & set(chain))
+                    if common_ids:
+                        for gid in common_ids:
+                            candidate_key = f"RULE:{canonical_rule}:#{gid}"
+                            if candidate_key in seen_keys or f"{f.category.value}:{canonical_rule}:#{gid}" in seen_keys:
+                                canonical_tgt = f"#{gid}"
+                                f.canonical_target = canonical_tgt
+                                break
+
+            # Browser console echo of an already-recorded network failure (e.g. "Failed to load resource: ... 404")
+            desc_lower = (f.description or "").strip().lower()
+            if (f.source == FindingSource.RUNTIME and canonical_rule == "application_console_error"
+                    and canonical_tgt == "window" and network_targets
+                    and desc_lower.startswith("failed to load resource:")):
+                net_existing = network_targets[0]
+                if "Runtime" not in net_existing.sources:
+                    net_existing.sources.append("Runtime")
+                for src in f.evidence.sources:
+                    if src not in net_existing.evidence.sources:
+                        net_existing.evidence.sources.append(src)
+                continue
+
+            # Shared navigation container aggregation: multiple placeholder/broken navigation links
+            # inside the same navigation container (#nav-id > a:nth-of-type(...)) represent one shared
+            # container-level navigation defect, while unrelated controls keep distinct targets.
+            if canonical_rule in ("bad_navigation", "bad_links"):
+                nav_anc = re.match(r"^(#[a-zA-Z0-9_\-]+)\s*>\s*a(?::nth-(?:of-type|child)\(\d+\))?$", canonical_tgt)
+                if nav_anc:
+                    anc_target = nav_anc.group(1)
+                    existing_nav = next(
+                        (u for u in unique_findings
+                         if u.normalized_rule == canonical_rule
+                         and (u.canonical_target == anc_target or u.canonical_target.startswith(f"{anc_target} > a"))),
+                        None,
+                    )
+                    if existing_nav is not None:
+                        existing_nav.canonical_target = anc_target
+                        canonical_tgt = existing_nav.canonical_target
+                        # Ensure seen_keys also points to existing_nav under anc_target key
+                        old_key = f"SEMANTIC:{canonical_rule}:{existing_nav.canonical_target}" if canonical_rule in SEMANTIC_ACCESSIBILITY_RULES else f"RULE:{canonical_rule}:{existing_nav.canonical_target}"
+                        seen_keys[old_key] = existing_nav
+                        # If existing_nav was keyed under its child target, match that key to merge
+                        for k, v in list(seen_keys.items()):
+                            if v is existing_nav:
+                                seen_keys[old_key] = existing_nav
+                                break
+                        f.canonical_target = anc_target
+
             # Key for correlation: (rule, canonical_target)
             if canonical_rule in SEMANTIC_ACCESSIBILITY_RULES:
                 key = f"SEMANTIC:{canonical_rule}:{canonical_tgt}" if canonical_tgt and canonical_tgt != "element" else f"SEMANTIC:{canonical_rule}"
+            elif canonical_rule in KNOWN_CANONICAL_RULES:
+                key = f"RULE:{canonical_rule}:{canonical_tgt}" if canonical_tgt and canonical_tgt != "element" else f"RULE:{canonical_rule}"
             else:
                 key = f"{f.category.value}:{canonical_rule}:{canonical_tgt}" if canonical_tgt and canonical_tgt != "element" else f"{f.category.value}:{canonical_rule}"
 
             # Two different runtime events (e.g. two distinct console errors on 'window') are two issues;
             # only a repeat of the same event text is the same observation.
             if f.source == FindingSource.RUNTIME and (canonical_tgt in ("window", "network") or canonical_tgt.startswith("http")):
-                key = f"{key}:{(f.description or '').strip().lower()}"
+                key = f"{key}:{desc_lower}"
 
             if key in seen_keys:
                 existing = seen_keys[key]

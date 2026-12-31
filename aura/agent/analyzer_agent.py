@@ -101,7 +101,8 @@ CANONICAL_RULE_MAP = {
     "missing_alt": "image_alt_missing",
     "color_contrast": "color_contrast",
     "button_name": "unlabelled_button",
-    "label": "missing_label"
+    "label": "missing_label",
+    "broken_links": "bad_links",
 }
 
 

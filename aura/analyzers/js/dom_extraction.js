@@ -69,6 +69,8 @@
             accessible_name: accessibleName ? accessibleName.substring(0, 100) : null,
             text: text.substring(0, 100),
             aria_label: ariaLabel || null,
+            aria_haspopup: node.getAttribute('aria-haspopup') || null,
+            aria_expanded: node.getAttribute('aria-expanded') || null,
             id: node.id || null,
             class_name: node.className && typeof node.className === 'string' ? node.className : null,
             visible: isVisible,

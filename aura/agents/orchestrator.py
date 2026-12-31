@@ -504,7 +504,8 @@ class AURAOrchestrator:
             is_mock_mode=is_mock_mode,
             credential_source=self.credential_source,
             ai_status=diagnostics.status.value if diagnostics else None,
-            interaction_log=interaction_log
+            interaction_log=interaction_log,
+            target_resolver=(live_agent.resolve_finding_targets if live_agent is not None else None),
         )
 
         duration_s = round(time.time() - start_time, 2)
@@ -539,11 +540,8 @@ class AURAOrchestrator:
                                       else "deterministic dimensions only (accessibility, runtime); AI-derived dimensions not evaluated")
         report_data["collection"] = collection or {"source": "playwright"}
 
-        # Resolve every finding's target to concrete DOM elements while the page is still open
-        # (GT-blind target identity evidence, used for traceability and benchmark matching)
+        # Targets were already resolved prior to correlation when live_agent was present.
         aggregation = report_data["aggregation"]
-        if live_agent is not None:
-            live_agent.resolve_finding_targets(aggregation.all_active_findings + aggregation.rejected_findings)
 
         # 9. Mode-Based Ground Truth Evaluation (Test Lab vs External URL)
         if mode == "test_lab" and site_dir:

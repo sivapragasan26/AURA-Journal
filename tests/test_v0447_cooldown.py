@@ -3,6 +3,7 @@ V0.4.4.7 regression tests: provider cooldown / preflight state lifecycle.
 All provider responses are mocked; no live Groq or Gemini request is made.
 """
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -157,7 +158,7 @@ def test_daily_quota_exhaustion_stays_distinct_from_cooldown():
 # H / I: dashboard
 def _dashboard(preflight_blocked=None):
     from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file("C:/Users/somanathan/Desktop/Final_year/app.py", default_timeout=120)
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=120)
     at.session_state["groq_api_key"] = KEY
     at.session_state["provider_select"] = "groq"
     if preflight_blocked:

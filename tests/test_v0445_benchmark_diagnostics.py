@@ -528,15 +528,19 @@ def test_runtime_telemetry_does_not_leak_between_audits():
     """A reused engine/browser manager must start each audit with empty runtime telemetry."""
     from aura.browser.browser_manager import BrowserManager
     manager = BrowserManager(headless=True)
-    manager.start(viewport={"width": 800, "height": 600})
-    manager.page.evaluate("console.error('error from the first audited page')")
-    manager.page.wait_for_timeout(100)
-    assert len(manager.collector.console_errors) == 1
-    manager.stop()
+    try:
+        manager.start(viewport={"width": 800, "height": 600})
+        manager.page.evaluate("console.error('error from the first audited page')")
+        manager.page.wait_for_timeout(100)
+        assert len(manager.collector.console_errors) == 1
+    finally:
+        manager.stop()
 
-    manager.start(viewport={"width": 800, "height": 600})
-    assert manager.collector.console_errors == []
-    manager.stop()
+    try:
+        manager.start(viewport={"width": 800, "height": 600})
+        assert manager.collector.console_errors == []
+    finally:
+        manager.stop()
 
 
 # ---------------------------------------------------------------- GT isolation in DOM evidence

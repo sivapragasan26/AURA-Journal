@@ -124,31 +124,23 @@ def build_gemini_multimodal_input(
 ) -> Any:
     """
     Central Gemini Multimodal Input Adapter for client.interactions.create().
-    
+
     For text-only prompts, returns a plain string.
-    For multimodal prompts with base64 screenshots, returns a list of dictionary content blocks:
+    For multimodal prompts with base64 screenshots, returns a list of content blocks
+    matching the Gemini Interactions API schema:
     [
         {"type": "text", "text": prompt},
         {
             "type": "image",
             "mime_type": valid_mime,
             "data": screenshot_base64,
-            "image": {
-                "bytes": screenshot_base64,
-                "data": screenshot_base64,
-                "mime_type": valid_mime
-            },
-            "image_url": {
-                "url": f"data:{valid_mime};base64,{screenshot_base64}"
-            }
-        }
+        },
     ]
     """
     if not screenshot_base64:
         return prompt
 
     valid_mime = normalize_mime_type(mime_type)
-    data_url = f"data:{valid_mime};base64,{screenshot_base64}"
 
     return [
         {"type": "text", "text": prompt},
@@ -156,15 +148,7 @@ def build_gemini_multimodal_input(
             "type": "image",
             "mime_type": valid_mime,
             "data": screenshot_base64,
-            "image": {
-                "bytes": screenshot_base64,
-                "data": screenshot_base64,
-                "mime_type": valid_mime
-            },
-            "image_url": {
-                "url": data_url
-            }
-        }
+        },
     ]
 
 
@@ -236,8 +220,8 @@ class GeminiProvider(AIProvider):
                 elem_type = type(elem).__name__
                 if isinstance(elem, dict):
                     b_type = elem.get("type", "unknown")
-                    b_mime = elem.get("mime_type") or (elem.get("image", {}).get("mime_type") if isinstance(elem.get("image"), dict) else None)
-                    b_len = len(elem.get("image", {}).get("bytes", "")) if isinstance(elem.get("image"), dict) else (len(elem.get("text", "")) if "text" in elem else 0)
+                    b_mime = elem.get("mime_type")
+                    b_len = len(elem.get("data", "")) if "data" in elem else (len(elem.get("text", "")) if "text" in elem else 0)
                     logger.info(f"[Gemini DEBUG] Element {idx} type: {elem_type} (type={b_type}, mime={b_mime}, len={b_len})")
                 else:
                     logger.info(f"[Gemini DEBUG] Element {idx} type: {elem_type}")

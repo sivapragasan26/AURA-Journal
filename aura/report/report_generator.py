@@ -1,7 +1,6 @@
 import json
 from datetime import datetime
-from typing import List, Dict, Any
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 from aura.models.findings import AURAReport, AURAScore, VerifiedFinding, AccessibilityViolation, RuntimeTelemetry
 from aura.findings.models import AURAFinding
 from aura.findings.aggregation import FindingsAggregator
@@ -24,7 +23,8 @@ class ReportGenerator:
         is_mock_mode: bool = True,
         credential_source: str = "Mock Mode",
         ai_status: Optional[str] = None,
-        interaction_log: Optional[List[Dict[str, Any]]] = None
+        interaction_log: Optional[List[Dict[str, Any]]] = None,
+        target_resolver: Optional[Callable[[List[AURAFinding]], None]] = None
     ) -> Dict[str, Any]:
         """Assembles full V0.3 audit report data model and unified findings aggregation."""
 
@@ -34,7 +34,8 @@ class ReportGenerator:
             accessibility_violations=accessibility_violations,
             telemetry=telemetry,
             ai_status=ai_status,
-            interaction_log=interaction_log
+            interaction_log=interaction_log,
+            target_resolver=target_resolver
         )
 
         base_report = AURAReport(

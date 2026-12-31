@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 from aura.findings.models import (
     AURAFinding, FindingSource, FindingSeverity, FindingVerificationStatus,
     AffectedElement, FindingEvidence, FindingCategory, AggregationResult
@@ -268,6 +268,141 @@ class FindingsAggregator:
             selector = entry.get("element_selector") or entry.get("target") or "unknown"
             label = (entry.get("target_text") or "").strip()
             name = f"'{label}'" if label else selector
+            tag = (entry.get("element_tag") or "").lower()
+            etype = (entry.get("element_type") or "").lower()
+            href = entry.get("element_href")
+            href_str = str(href or "").strip().lower()
+            label_lower = label.lower()
+
+            # Conservative scoping: a click on a non-placeholder link (or download/mailto/tel/anchor)
+            # may trigger a download, external handler, or non-DOM action — inconclusive, not a defect.
+            if tag == "a":
+                is_placeholder = href_str in ("", "#") or href_str.startswith("javascript:")
+                if not is_placeholder:
+                    continue
+                if any(w in label_lower for w in ("download", "export", ".pdf", ".csv", ".zip")):
+                    # Placeholder link promising a download/action is misleading_cta / bad_navigation, not dead_button
+                    findings.append(AURAFinding(
+                        id=f"AURA-INTERACT-{idx:03d}",
+                        source=FindingSource.RUNTIME,
+                        category=FindingCategory.UX,
+                        severity=FindingSeverity.HIGH,
+                        title=f"Navigation link {name} has a non-functional placeholder destination",
+                        description=f"Clicking {name} produced no navigation or DOM change; its href is a placeholder ('{href_str or 'empty'}').",
+                        observation="Controlled click on link with placeholder href produced no navigation or visible change.",
+                        confidence=0.80,
+                        verification_status=FindingVerificationStatus.LIKELY,
+                        evidence=FindingEvidence(
+                            types=["INTERACTION", "DOM"],
+                            description="Placeholder link href with no navigation on click",
+                            sources=["AURA controlled interaction"],
+                            flags={"screenshot": False, "dom": True, "accessibility": False, "runtime": True},
+                        ),
+                        affected_element=AffectedElement(selector=selector),
+                        recommendation="Replace placeholder href with a valid route or use a button with clear feedback.",
+                        why_it_matters="Links that promise an action or page but go nowhere mislead visitors.",
+                        raw_rule="bad_navigation",
+                        verification_score=0.80,
+                        ai_confidence=0.0,
+                    ))
+                    continue
+                findings.append(AURAFinding(
+                    id=f"AURA-INTERACT-{idx:03d}",
+                    source=FindingSource.RUNTIME,
+                    category=FindingCategory.UX,
+                    severity=FindingSeverity.HIGH,
+                    title=f"Navigation link {name} has a non-functional placeholder href",
+                    description=f"Clicking {name} produced no navigation or DOM change; its href is a placeholder ('{href_str or 'empty'}').",
+                    observation="Controlled click on link with placeholder href produced no navigation or visible change.",
+                    confidence=0.80,
+                    verification_status=FindingVerificationStatus.LIKELY,
+                    evidence=FindingEvidence(
+                        types=["INTERACTION", "DOM"],
+                        description="Placeholder link href with no navigation on click",
+                        sources=["AURA controlled interaction"],
+                        flags={"screenshot": False, "dom": True, "accessibility": False, "runtime": True},
+                    ),
+                    affected_element=AffectedElement(selector=selector),
+                    recommendation="Use a valid destination URL or an explicit button control.",
+                    why_it_matters="Broken navigation links prevent users from reaching expected pages.",
+                    raw_rule="bad_navigation",
+                    verification_score=0.80,
+                    ai_confidence=0.0,
+                ))
+                continue
+
+            # Form reset inputs: inspect form state before attributing a defect.
+            # Legitimate resets on populated or empty forms are not failures; only a reset input
+            # with a primary-action label on a populated form (or that cleared inputs) is confusing_form.
+            if tag == "input" and etype == "reset":
+                form_populated = entry.get("form_populated")
+                cleared = bool(entry.get("reset_cleared_inputs"))
+                primary_label = any(w in label_lower for w in ("submit", "send", "save", "generate", "create", "apply", "confirm"))
+                if primary_label and (form_populated is True or cleared):
+                    findings.append(AURAFinding(
+                        id=f"AURA-INTERACT-{idx:03d}",
+                        source=FindingSource.RUNTIME,
+                        category=FindingCategory.UX,
+                        severity=FindingSeverity.HIGH,
+                        title=f"Form control {name} uses type='reset' despite primary action label",
+                        description=f"AURA clicked {name} (input[type='reset']) on a populated form, clearing inputs instead of submitting.",
+                        observation="Controlled interaction on input[type='reset'] with primary-action label on populated form.",
+                        confidence=0.85,
+                        verification_status=FindingVerificationStatus.CONFIRMED,
+                        evidence=FindingEvidence(
+                            types=["INTERACTION", "DOM"],
+                            description="Form reset input labelled as a submit/action button on a populated form",
+                            sources=["AURA controlled interaction"],
+                            flags={"screenshot": False, "dom": True, "accessibility": False, "runtime": True},
+                        ),
+                        affected_element=AffectedElement(selector=selector),
+                        recommendation="Change the input type to 'submit' and reserve 'reset' for explicit clear actions.",
+                        why_it_matters="Mislabelled reset buttons discard user input unexpectedly.",
+                        raw_rule="confusing_form",
+                        verification_score=0.85,
+                        ai_confidence=0.0,
+                    ))
+                continue
+
+            # Dropdown / menu toggle button: classify from explicit menu semantics only,
+            # never from selector substrings such as 'menu' or 'dropdown'.
+            role = (entry.get("element_role") or "").lower()
+            has_menu_semantics = (
+                bool(entry.get("aria_haspopup"))
+                or entry.get("aria_expanded") is not None
+                or role in ("menuitem", "combobox", "menu")
+                or any(sym in label for sym in ("▾", "▼", "⌄"))
+            )
+            if tag == "button" and has_menu_semantics:
+                findings.append(AURAFinding(
+                    id=f"AURA-INTERACT-{idx:03d}",
+                    source=FindingSource.RUNTIME,
+                    category=FindingCategory.UX,
+                    severity=FindingSeverity.HIGH,
+                    title=f"Menu toggle {name} failed to open submenu on click",
+                    description=f"AURA clicked menu toggle {name} and observed no DOM or visibility change.",
+                    observation="Controlled click on menu/dropdown toggle produced no visible menu change.",
+                    confidence=0.80,
+                    verification_status=FindingVerificationStatus.LIKELY,
+                    evidence=FindingEvidence(
+                        types=["INTERACTION", "DOM"],
+                        description="Before and after page state captured around menu toggle click",
+                        sources=["AURA controlled interaction"],
+                        flags={"screenshot": False, "dom": True, "accessibility": False, "runtime": True},
+                    ),
+                    affected_element=AffectedElement(selector=selector),
+                    recommendation="Ensure the menu toggle reveals its submenu items and updates aria-expanded.",
+                    why_it_matters="Unresponsive menu toggles block access to navigation options.",
+                    raw_rule="broken_menu",
+                    verification_score=0.80,
+                    ai_confidence=0.0,
+                ))
+                continue
+
+            # Skip inconclusive clicks on download/export controls or non-interactive inputs
+            if tag == "input" and etype not in ("button", "submit", "reset"):
+                continue
+
             findings.append(AURAFinding(
                 id=f"AURA-INTERACT-{idx:03d}",
                 source=FindingSource.RUNTIME,
@@ -305,7 +440,8 @@ class FindingsAggregator:
         accessibility_violations: List[AccessibilityViolation],
         telemetry: RuntimeTelemetry,
         ai_status: Optional[str] = None,
-        interaction_log: Optional[List[Dict[str, Any]]] = None
+        interaction_log: Optional[List[Dict[str, Any]]] = None,
+        target_resolver: Optional[Callable[[List[AURAFinding]], None]] = None
     ) -> AggregationResult:
         """
         Unified Single Source of Truth aggregation.
@@ -338,6 +474,10 @@ class FindingsAggregator:
 
         for r_vf in rejected_ai_findings:
             rejected_findings.append(cls.convert_verified_ai_finding(r_vf))
+
+        # 3b. Resolve targets to concrete DOM elements before correlation when a live page is available
+        if target_resolver is not None:
+            target_resolver(active_findings + rejected_findings)
 
         # 4. Deduplicate overlapping active findings
         from aura.evidence.correlator import EvidenceCorrelator

@@ -154,11 +154,12 @@ def test_build_gemini_multimodal_input_png_jpeg():
     res_mm = build_gemini_multimodal_input("Prompt with PNG", "b64data==", "image/png")
     assert isinstance(res_mm, list)
     assert len(res_mm) == 2
-    assert res_mm[0]["type"] == "text"
-    assert res_mm[1]["type"] == "image"
-    assert res_mm[1]["mime_type"] == "image/png"
-    assert res_mm[1]["data"] == "b64data=="
-    assert res_mm[1]["image"]["bytes"] == "b64data=="
-    assert "data:image/png;base64,b64data==" in res_mm[1]["image_url"]["url"]
+    assert res_mm[0] == {"type": "text", "text": "Prompt with PNG"}
+    assert res_mm[1] == {"type": "image", "mime_type": "image/png", "data": "b64data=="}
+    assert "image" not in res_mm[1] and "image_url" not in res_mm[1]
+
+    # Multimodal JPEG
+    res_jpg = build_gemini_multimodal_input("Prompt with JPG", "jpgdata==", "jpeg")
+    assert res_jpg[1] == {"type": "image", "mime_type": "image/jpeg", "data": "jpgdata=="}
 
 

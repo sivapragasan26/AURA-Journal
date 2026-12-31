@@ -36,6 +36,8 @@ class ElementMetadata(BaseModel):
     accessible_name: Optional[str] = None
     text: str = ""
     aria_label: Optional[str] = None
+    aria_haspopup: Optional[str] = None
+    aria_expanded: Optional[str] = None
     id: Optional[str] = None
     class_name: Optional[str] = Field(default=None, alias="class")
     visible: bool = True

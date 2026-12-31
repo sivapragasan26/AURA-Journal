@@ -111,6 +111,15 @@ def check_visual_contradiction(
     when 'Add to cart' is rendered and visible in the viewport).
     """
     claim_text = f"{candidate.title} {candidate.description or ''} {candidate.observation or ''}".lower()
+    cand_rule = (getattr(candidate, "normalized_rule", None) or
+                 normalize_rule_type(candidate.rule_type or candidate.title))
+
+    # Interaction / dropdown / feedback claims ("submenu does not appear when clicked") are about
+    # post-interaction state, not whether the parent toggle control itself is visible on screen.
+    if (cand_rule in INTERACTION_RULES or candidate.category.upper() == "INTERACTION") and any(
+        kw in claim_text for kw in ("dropdown", "submenu", "menu", "toggle", "modal", "popover", "tooltip", "feedback", "response")
+    ):
+        return None
 
     # 1. Direct contradiction on matched target element
     if matching_elements:

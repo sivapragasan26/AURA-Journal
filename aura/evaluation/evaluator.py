@@ -45,36 +45,36 @@ class EvaluationEngine:
     DEFECT_TYPE_ALIASES = {
         "image-alt": ["image-alt", "missing_alt", "alt_text", "image_alt", "image_alt_missing", "missing alt", "alt text"],
         "button-name": ["button-name", "bad_button_name", "unlabelled_button", "button_name", "button label", "unlabeled button"],
-        "color-contrast": ["color-contrast", "bad_contrast", "contrast", "color_contrast", "color contrast"],
+        "color-contrast": ["color-contrast", "bad_contrast", "color_contrast", "color contrast"],
         "bad_links": ["bad_links", "broken_links", "javascript:void", "empty_href", "nonfunctional_navigation", "bad navigation", "broken link"],
         "landmark-one-main": ["landmark-one-main", "bad_landmarks", "missing_landmark", "missing_main_landmark", "main landmark"],
         "label": ["label", "bad_form_labels", "missing_label", "form_labels", "form label"],
-        "navigation_layout": ["navigation_layout", "bad_navigation", "overlapping navigation", "navigation_link", "navigation", "bad_nav", "navigation items", "overlap"],
+        "navigation_layout": ["navigation_layout", "bad_navigation", "overlapping navigation", "navigation_link", "bad_nav", "navigation items"],
         "visual_hierarchy": ["visual_hierarchy", "bad_visual_hierarchy", "cta prominence", "visual prominence", "action hierarchy", "inverted_hierarchy", "visual hierarchy", "inverted visual hierarchy"],
-        "bad_navigation": ["bad_navigation", "bad_nav", "navigation_layout", "overlapping navigation", "navigation_link", "nonfunctional_navigation", "broken_navigation_destination", "navigation items", "navigation", "overlap", "visually overlap"],
+        "bad_navigation": ["bad_navigation", "bad_nav", "navigation_layout", "overlapping navigation", "navigation_link", "nonfunctional_navigation", "broken_navigation_destination", "navigation items", "visually overlap"],
         "bad_visual_hierarchy": ["bad_visual_hierarchy", "visual_hierarchy", "cta prominence", "visual prominence", "action hierarchy", "inverted_hierarchy", "misleading_visual_emphasis", "visual hierarchy", "inverted visual hierarchy", "primary action"],
         "poor_information_density": ["poor_information_density", "information density", "clutter", "whitespace", "excessive_information_density"],
         "weak_cta": ["weak_cta", "weak_primary_cta", "cta prominence", "button prominence", "cta", "competing_cta"],
-        "inconsistent_components": ["inconsistent_components", "visual consistency", "button style", "inconsistent", "inconsistent_component_styling"],
+        "inconsistent_components": ["inconsistent_components", "visual consistency", "button style", "inconsistent_component_styling"],
         "unclear_error_message": ["unclear_error_message", "error message", "unclear error", "error banner", "poor_error_recovery"],
         "weak_primary_cta": ["weak_primary_cta", "weak_cta", "insufficient_cta_prominence", "button prominence", "competing_cta"],
         "inconsistent_component_styling": ["inconsistent_component_styling", "inconsistent_components", "visual consistency", "button style"],
         "poor_error_recovery": ["poor_error_recovery", "unclear_error_message", "error message", "unclear error", "error banner"],
-        "broken_menu": ["broken_menu", "dropdown menu", "menu"],
+        "broken_menu": ["broken_menu", "dropdown menu"],
         "dead_button": ["dead_button", "unresponsive button", "dead action", "non_responsive_control"],
         "misleading_cta": ["misleading_cta", "misleading link", "destination"],
         "failed_form_interaction": ["failed_form_interaction", "form submit", "form feedback", "broken_form_submission"],
-        "mobile_layout_break": ["mobile_layout_break", "layout break", "table overflow", "horizontal_overflow", "overflow"],
+        "mobile_layout_break": ["mobile_layout_break", "layout break", "table overflow", "horizontal_overflow"],
         "non_responsive_control": ["non_responsive_control", "dead_button", "unresponsive button", "dead action"],
         "confusing_form": ["confusing_form", "form_usability", "reset button", "submit form reset", "form reset", "ambiguous_label", "excessive_form_complexity", "unclear_instruction", "form input", "button types"],
         "interaction_failure": ["interaction_failure", "click_failure", "unhandled js exception", "button exception", "click_without_feedback", "incorrect_state_transition", "broken_toggle", "uncaught typeerror"],
         "false_affordance": ["false_affordance", "fake_button", "non_actionable_control", "unclear_interactive_affordance"],
-        "horizontal_overflow": ["horizontal_overflow", "mobile_layout", "mobile overflow", "horizontal scroll", "clipped layout", "excessive_horizontal_scrolling", "mobile_layout_break", "overflow", "overflows", "viewport boundary"],
+        "horizontal_overflow": ["horizontal_overflow", "mobile_layout", "mobile overflow", "horizontal scroll", "clipped layout", "excessive_horizontal_scrolling", "mobile_layout_break", "viewport boundary"],
         "clipped_content": ["clipped_content", "clipped", "overflow hidden"],
         "offscreen_control": ["offscreen_control", "offscreen", "outside viewport"],
         "overlapping_elements": ["overlapping_elements", "overlapping", "element overlap"],
         "application_console_error": ["application_console_error", "application_error", "console error", "initialization error", "console_error"],
-        "application_runtime_exception": ["application_runtime_exception", "uncaught_exception", "runtime error", "exception", "runtime_exception", "uncaught typeerror"],
+        "application_runtime_exception": ["application_runtime_exception", "uncaught_exception", "runtime error", "runtime_exception", "uncaught typeerror"],
         "application_network_failure": ["application_network_failure", "network_failure", "http_failure", "500", "fetch failure", "api_failure"],
         "form_usability": ["form_usability", "confusing_form", "reset button", "submit form reset", "form reset", "ambiguous_label", "excessive_form_complexity", "form input"]
     }
@@ -600,12 +600,36 @@ class EvaluationEngine:
         ai_recall = round(ai_tp / expected_count, 4) if expected_count > 0 else 1.0
         metrics = cls._metrics(tp, fp, fn)
 
+        # Transparent CONFIRMED-only metrics (never alters primary CONFIRMED+LIKELY evaluation)
+        confirmed_findings = [f for f in eligible if cls._enum_val(f.verification_status).lower() == "confirmed"]
+        conf_views = [cls._view(f) for f in confirmed_findings]
+        conf_edges: Dict[int, List[Tuple[int, int]]] = {}
+        for g, exp in enumerate(expected_list):
+            for fi, v in enumerate(conf_views):
+                c = cls._components(exp, v)
+                if c["full"]:
+                    conf_edges.setdefault(g, []).append((c["score"], fi))
+        conf_assign = cls._max_one_to_one(expected_count, conf_edges)
+        c_tp = len(conf_assign)
+        c_fp = len(confirmed_findings) - c_tp
+        c_fn = expected_count - c_tp
+        conf_metrics = cls._metrics(c_tp, c_fp, c_fn)
+        confirmed_only = {
+            "expected_count": expected_count,
+            "detected_count": len(confirmed_findings),
+            "true_positives": c_tp,
+            "false_positives": c_fp,
+            "false_negatives": c_fn,
+            **conf_metrics,
+        }
+
         return {
             "detected_count": len(eligible),
             "true_positives": tp,
             "false_positives": fp,
             "false_negatives": fn,
             **metrics,
+            "confirmed_only": confirmed_only,
             "ai_candidate_recall": ai_recall,
             "ai_verified_recall": ai_recall,
             "final_finding_recall": metrics["recall"],
@@ -920,6 +944,11 @@ class EvaluationEngine:
                     category_metrics[cat]["fn"] += 1
 
         micro = cls._metrics(micro_tp, micro_fp, micro_fn)
+        conf_tp = sum((ev.get("confirmed_only") or {}).get("true_positives", 0) for ev in scenario_evaluations if ev.get("benchmark_ai_status") != "NOT_EVALUABLE")
+        conf_fp = sum((ev.get("confirmed_only") or {}).get("false_positives", 0) for ev in scenario_evaluations if ev.get("benchmark_ai_status") != "NOT_EVALUABLE")
+        conf_fn = sum((ev.get("confirmed_only") or {}).get("false_negatives", 0) for ev in scenario_evaluations if ev.get("benchmark_ai_status") != "NOT_EVALUABLE")
+        conf_det = sum((ev.get("confirmed_only") or {}).get("detected_count", 0) for ev in scenario_evaluations if ev.get("benchmark_ai_status") != "NOT_EVALUABLE")
+        conf_micro = cls._metrics(conf_tp, conf_fp, conf_fn)
 
         category_results = {}
         category_f1s = {}
@@ -959,6 +988,19 @@ class EvaluationEngine:
             "micro_precision": micro["precision"],
             "micro_recall": micro["recall"],
             "micro_f1": micro["f1_score"],
+            "confirmed_only": {
+                "total_expected": total_expected,
+                "total_detected": conf_det,
+                "total_tp": conf_tp,
+                "total_fp": conf_fp,
+                "total_fn": conf_fn,
+                "micro_precision": conf_micro["precision"],
+                "micro_recall": conf_micro["recall"],
+                "micro_f1": conf_micro["f1_score"],
+                "precision_formatted": conf_micro["precision_formatted"],
+                "recall_formatted": conf_micro["recall_formatted"],
+                "f1_formatted": conf_micro["f1_formatted"],
+            },
             "overall_precision_formatted": micro["precision_formatted"],
             "overall_recall_formatted": micro["recall_formatted"],
             "overall_f1_formatted": micro["f1_formatted"],
